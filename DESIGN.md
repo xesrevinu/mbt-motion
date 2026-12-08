@@ -8,26 +8,31 @@ Animation. This file is the contract between the packages; keep it current.
 
 | Package | Role |
 | --- | --- |
-| `core` (`@core`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
-| `motion` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
-| `svg` (`@svg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
-| `examples` | Example scenes (the showcase: pin-drop, weather, hold-to-delete, record-button, like-button, toggle; plus checkmark, loader-to-result, tab-bar, progress-ring, voice-orb, glass-card, onboarding and the gallery and lab test scenes) with scripted event traces and tests. |
-| `lower` | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
-| `macos/ca` | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), Metal shader nodes, CoreText text measuring, presentation-layer measuring. |
-| `macos/demo` | Side-by-side window (native+sampler hybrid left, pure sampler right), pointer input, `--verify`. |
-| `macos/bench` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
-| `macos/preview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
-| `widget` (`@widget`) | Pure (native + js). `Controller` (playback, inputs, callbacks), fit math, loop override and Reduce Motion policy. |
-| `macos/motionview` | `MotionView` for opraying/ui-native: `motion_view` and `MotionHost` (AppKit). |
-| `macos/uidemo` | Settings screen as a ui-native app (switch and badge are MotionViews), headless `--snapshot`. |
+| `MotionCore/` (`@MotionCore`) | Pure (native + js). Model types, timeline compiler, springs, state machine, `Player`, `frame`, hit testing. No dependencies. |
+| `MotionCurve/` (`@MotionCurve`) | Pure. Unified `Curve` plus named presets (`soft`, cubic eases, springs with optional `play_in`). |
+| `Motion/` (`@motion`) | Authoring API: `Builder`, typed node/property/input/state handles. Re-exports the value types. |
+| `MotionSvg/` (`@MotionSvg`) | Pure (native + js). SVG import into a `Builder`: parser, path data with arcs, gradients, id handles. |
+| `examples/` | Example scenes (the showcase: pin-drop, weather, hold-to-delete, record-button, like-button, toggle; plus checkmark, loader-to-result, tab-bar, progress-ring, voice-orb, glass-card, onboarding and the gallery and lab test scenes) with scripted event traces and tests. |
+| `MotionLower/` (`@MotionLower`) | Pure: autoplay timeline tracks to exact Core Animation keyframe tracks, live ops for the state machine, triggers and drives at each event (`Native`), plus the per-property native/sampler decision. |
+| `MotionUi/` (`@MotionUi`) | Pure. UI node transitions: `Change`, `Mode::{FromPresentation, Residual}`, `Backend` trait, `SamplerBackend`. |
+| `MotionWidget/` (`@MotionWidget`) | Pure (native + js). Playback `Controller` (inputs, callbacks, clock), fit math, loop override and Reduce Motion policy. Not the view itself. |
+| `MotionCa/` (`@MotionCa`) | Layer tree (`Stage`), native animations and live ops (`Stage::apply`), sampler (`Stage::show`), `CABackend` (Face B), Metal shader nodes, CoreText, presentation-layer measuring. |
+| `MotionWaapi/` (`@MotionWaapi`) | Web Animations API `WaapiBackend`. |
+| `apple/cmd/MotionVerify` | Headless native-vs-core verification (also reachable as `moon run dev.mbtx verify`). |
+| `apple/cmd/MotionPreview` | Authoring preview: transport, scrubber, generated input controls, state readout, hot reload. |
+| `apple/bench/` | Main-thread stall benchmark: native vs sampler, frames captured off the main thread (CARenderer headless, ScreenCaptureKit with `--visible`). |
+| `apple/spike/MotionSpike` | Core Animation measurement spikes (overdamped springs, interrupt/residual, completion). Reproduce with the notes in [BUILD.md](BUILD.md). |
+| `tools/film/MotionFilm` | Deterministic WebP/MP4 recordings (`moon run dev.mbtx film`). |
 
-The core depends on nothing. `macos/ca` needs mbt-objc2 (Metal for shader
-nodes, whose MSL is generated at build time by `dev.mbtx shaders`);
-`macos/motionview` adds opraying/ui-native (pinned by `fetch-vendor`, the same
-SHAs as sendpoint-mbt). opraying/taffy and opraying/reactive remain intended
-integration points.
+`MotionCore` depends on nothing. `MotionCa` needs mbt-objc2 (Metal for shader
+nodes, whose MSL is generated at build time by `dev.mbtx shaders`).
+`fetch-vendor` pins opraying/ui-native (and the film/objc2 chain) under
+`vendor/`; **UiMotion\* host bridges live there** (`UiMotionAppKit`,
+`UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`, `UiMotionCommon`) — they
+are not packages of this repository. opraying/taffy and opraying/reactive
+remain intended integration points.
 
-## Scene model (`@core.Scene`)
+## Scene model (`@MotionCore.Scene`)
 
 A scene is a tree of nodes (`nodes[0]` is the root group), each with *base
 values* for its properties, plus one autoplay timeline, inputs, state machine
@@ -82,7 +87,7 @@ colours and alpha. Frame keys of instances are `name#i`.
 | Shape | Path | empty | path `path` (morph: same structure only) |
 | Uniform(k) | Num/Vec/Color | its declared `init` | shader uniform `k` (sampled, GPU) |
 
-Values (`@core.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
+Values (`@MotionCore.Value`): `Num`, `Vec`, `Color` (straight sRGB RGBA 0..1),
 `Paint` (`Solid` | `Linear(start, end, stops)` | `Radial(center, radius,
 stops)`, points in unit box space as `CAGradientLayer`), `Path`, `Flag`,
 `Text`, `Dashes`. Every continuous value flattens to components and
@@ -234,8 +239,8 @@ let scene = s.build()
 
 ## Text measuring
 
-`@core.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
-(`width`, `ascent`, `descent` of one line). `@core.Estimate` is the fallback
+`@MotionCore.Measure` is a pure trait: `text(content, TextStyle) -> TextMetrics`
+(`width`, `ascent`, `descent` of one line). `@MotionCore.Estimate` is the fallback
 (0.6 em per character, 1.3 em line) used by tests and the JS target.
 `Builder::text` without a `box` sizes the node with the builder's measure
 (`@motion.scene(measure=...)`) and marks it `auto_size`;
@@ -245,7 +250,7 @@ base content (a later `content` tween does not resize the box).
 its box: x by alignment (left 0, centre `(w - width) / 2`, right `w - width`),
 y centred on the measured line height.
 
-`macos/ca` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
+`MotionCa` implements it as `CoreTextMeasure` (`CTLine` typographic bounds of
 the font the stage draws with, cached per style and content). The demo calls
 `scene.measure_text(CoreTextMeasure)` before building the player and the
 stage; `Stage` places each text line with `text_origin`: it left-aligns the
@@ -254,9 +259,9 @@ snapshots are exact. While the string is animated natively the horizontal
 offset is left to `alignmentMode` (the string changes behind the sampler) and
 only the vertical offset applies.
 
-## SVG import (`svg`)
+## SVG import (`MotionSvg`)
 
-`@svg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
+`@MotionSvg.import_svg(builder, source, name?, parent?, at?, size?, prefix?, clip?)`
 turns an SVG string into nodes and returns an `Svg`:
 `node(id)` / `find(id)` (typed node handles by SVG `id`, named `prefix + id`),
 `home(id)` (authored position, to animate relative to), `ids()`, `root`,
@@ -289,7 +294,7 @@ warning.
   skewing `gradientTransform` on radial gradients; nested `svg` viewBoxes;
   group `opacity` multiplies into the children (no isolated group).
 
-## Native lowering (`lower`)
+## Native lowering (`MotionLower`)
 
 `Native::new(scene)` splits every channel (a Core Animation key path of a
 node's layer) into three groups:
@@ -374,20 +379,20 @@ transform) and are sampled.
 Colours are created in extended sRGB, so spring overshoot past 0..1
 survives keyframes (alpha still clamps).
 
-## Stage, demo and verification (`macos`)
+## Stage, demo and verification (`MotionCa` & `apple/cmd`)
 
 `Stage` makes one layer per frame node (key = node name, `name#i` for
 copies). A text node whose string is native (live or plan) is a glyph
 layer: a plain layer showing its fill as `backgroundColor` through a mask
 whose `contents` is the line rendered once per string (a `CATextLayer`
 with the same font, size and weight drawn with `renderInContext` at the
-stage scale, placed in the box by `@core.text_origin` per string, white
+stage scale, placed in the box by `@MotionCore.text_origin` per string, white
 glyphs so alpha is coverage; cached per node, box and string). The
 `string` channel animates the mask's `contents` with the same discrete
 keyframes, so a change is an image swap in the render server. `Stage::new(scene, native=n)` builds native replicators and
 `Stage::start(player)` adds the plan and the live ops at time 0;
 `Stage::apply(native.react(player, t))` after every event and exit-time
-pass. `Stage::show(frame)` sets every channel from `lower.expected`
+pass. `Stage::show(frame)` sets every channel from `@MotionLower.expected`
 except channels owned natively. A shape whose fill is ever a gradient
 (`gradient_nodes`) draws it with a `CAGradientLayer` sublayer masked by the
 outline and strokes on a shape sublayer above it (solid fills there are
@@ -412,7 +417,7 @@ exact instant may round either way). Its `text:` line counts them.
 window, as verify; `renderInContext` ignores replicator instance colour and
 delay).
 
-### Film recordings (`macos/film`)
+### Film recordings (`tools/film/MotionFilm`)
 
 `dev.mbtx film [example...]` records each example (all of `@examples.all()`
 by default) to `docs/film/<name>.webp` and `.mp4` with
@@ -430,16 +435,17 @@ they changed (diffed in a second player), for 1 s. Recording length is
 The stage is built with `offscreen=true`, so shader nodes render into their
 layer contents (as in `--snapshot`) and appear in the frames; text is placed
 with CoreText measuring. WebP quality is 85, lowered per example
-(`webp_quality` in `macos/film/main.mbt`) where frames compress poorly so
+(`webp_quality` in `tools/film/MotionFilm`) where frames compress poorly so
 each file stays under about 1.5 MB; `FILM_WEBP_QUALITY` overrides it.
 
 mbt-film is vendored at a pinned SHA (`vendor_repos` in `dev.mbtx`, with the
 `mbt-ui-native` chain its module depends on; `moon.work` lists the members).
 The pinned commit is on the mbt-film branch `from-renderer-camera` (adds
 `Camera::from_renderer` and `Camera::tick(click~)`) and has to be pushed
-before CI can fetch it.
+before CI can fetch it. Film and the ui-native host chain are vendored
+together; the hosts themselves are not in this repository.
 
-### Stall benchmark (`macos/bench`)
+### Stall benchmark (`apple/bench`)
 
 The library's claim: natively lowered animations keep playing while the
 app's main thread is blocked; per-frame sampling (how Rive- and
@@ -538,7 +544,7 @@ the same click through its state machine input, and capture with
 run loop, so the expectation is the sampler's row; the benchmark exists
 to measure that rather than assume it.
 
-### Preview (`macos/preview`)
+### Preview (`apple/cmd/MotionPreview`)
 
 `moon run dev.mbtx preview [example]` builds and opens one window for authoring a
 scene; it then polls the mtimes of every `.mbt` (plus `moon.pkg`/`moon.mod`)
@@ -600,7 +606,7 @@ uniform block bytes at `@group(0) @binding(0)`.
 
 Authoring a shader: put `<name>.wgsl` in a `shaders/` directory directly
 inside a MoonBit package (a directory with `moon.pkg` that imports
-`saiashirwad/motion/core`), and run `moon run dev.mbtx shaders`. The file
+`opraying/motion/MotionCore`), and run `moon run dev.mbtx shaders`. The file
 declares the uniform struct and `shade`:
 
 ```wgsl
@@ -626,15 +632,15 @@ clamped colour), translates it with naga-cli (pinned `31.0.1`; installed
 into `_tools/bin` with `cargo install --locked` when missing), which
 validates it first, and writes the package's `shaders_generated.mbt`: per
 shader the composed WGSL, the MSL and `pub let <name>_shader :
-@core.ShaderProgram` (`name`, `fields`, `wgsl`, `msl`, `vertex`,
+@MotionCore.ShaderProgram` (`name`, `fields`, `wgsl`, `msl`, `vertex`,
 `fragment`). Commit it. A WGSL error, a missing `shade`, a header other
 than `time: f32, size: vec2f` or a field of another type (`vec3f` has a
 different alignment and is not supported) fails the command. naga-cli takes
 no MSL binding map and writes the uniform argument as `[[user(fake0)]]`;
 the generator rewrites it to `[[buffer(0)]]`. naga keeps WGSL's layout in
 MSL by emitting explicit padding (`float time; char _pad1[4]; float2
-size; ...`), and the `macos/ca` test "the GPU reads every uniform where
-uniform_block puts it" renders `macos/ca/shaders/uniform_probe.wgsl` (f32,
+size; ...`), and the `MotionCa` test "the GPU reads every uniform where
+uniform_block puts it" renders `MotionCa/shaders/uniform_probe.wgsl` (f32,
 vec2f and vec4f fields crossing every padding case) and reads every slot
 back from the pixels. `moon run dev.mbtx check` runs `shaders --check`: with
 the pinned naga it regenerates in memory and fails on any difference;
@@ -654,7 +660,7 @@ what is behind it, so the blur is suggested by frost texture, not sampled),
 `ripple`, `gradient_mesh`, `film_grain`; their programs are also public as
 `@motion.<name>_shader`. Replicator tints are not applied to shader output.
 
-macOS backend (`macos/ca/shader.mbt`): Metal through opraying/objc2. One
+macOS backend (`MotionCa/shader.mbt`): Metal through opraying/objc2. One
 device and queue serve every node; pipelines are compiled from the program's
 MSL (`newLibraryWithSource`, entry points `vertex`/`fragment`) once per
 program and pixel format, and a compile failure is reported, not fatal. A
@@ -662,7 +668,7 @@ shader node's layer is a plain `CALayer` (so native position, transform,
 opacity, mask and clip apply) with a `CAMetalLayer` sublayer
 (`bgra8Unorm`, premultiplied). `Stage::show` packs the frame's uniform
 block (`setFragmentBytes` at index 0), draws the strip into the next
-drawable and presents it. Shader nodes are always sampled: `lower.plan`
+drawable and presents it. Shader nodes are always sampled: `@MotionLower.plan`
 lists animated uniforms as `shader uniform (GPU, set per tick)`. With
 `Stage::new(..., offscreen=true)` (used by `--snapshot` and film) the
 shader renders into an `rgba8Unorm` texture read back (`getBytes`) into
@@ -675,27 +681,115 @@ the core (GPU output has no core reference). Moving from wgpu to direct
 Metal left the voice-orb and glass-card recordings byte-identical: wgpu's
 Metal backend ran naga's MSL for the same WGSL.
 
-## MotionView (`widget`, `macos/motionview`)
+## UI motion (`MotionUi`, `CABackend`, `MotionOps`)
 
-A ui-native view that plays a scene. The scene is rendered by the sampler
-(`Stage::show` each tick), not by native animations: rate, pause, seek and
-the loop override must stay exact, and native tracks cannot follow them.
+Face B: transitions on ordinary ui-native nodes (layout FLIP, Tailwind/visual
+patches, presence enter/exit), not authored scenes. Grounded in the measured
+spikes below and in ui-native `MotionOps`.
+
+`@MotionUi.Change` is one channel (`Position`, `Bounds`, `Opacity`,
+`AffineTransform`, colours, …) with `from`/`to` samples, a `@MotionCurve.Curve`,
+and a `Mode`:
+
+- **`FromPresentation`**: animate from the compositor's current presentation
+  value to the new model (WAAPI default for bounds; also used when the host
+  cannot keep additive residuals).
+- **`Residual`**: write the new model immediately and play an *additive*
+  animation of the leftover (`from − to` decaying to 0). Residuals are in
+  **view coordinates** (layer `position` equals the view frame origin when the
+  parent is flipped and `anchorPoint` is `(0, 0)` on AppKit). Core Animation
+  and `SamplerBackend` use Residual for frame position.
+
+`CABackend` (in `MotionCa`) folds concurrent residuals: additive animations
+**sum**, but more than two live additives on one channel are folded into a
+single equivalent so CA's stack stays bounded. `WaapiBackend` (`MotionWaapi`)
+and `SamplerBackend` (`MotionUi`) implement the same `Backend` (`apply`,
+`retire`, `cancel`, `presentation_rect`).
+
+ui-native hosts attach optionally:
 
 ```moonbit
-let ctl = @widget.Controller::new(scene)
+@UiAppKit.mount_window(window, app, props, setup=fn(s) {
+  ignore(@UiMotionAppKit.AppKitMotion::attach(s))   // Face B
+  let host = @UiMotionAppKit.MotionHost::attach(s)  // Face A, if scenes are used
+  host.start()
+})
+```
+
+`MotionOps` (`animate_frame`, `animate_visuals`, `animate_presence_enter`,
+`retire_node`, `presentation_frame`, `cancel_node`) is optional on
+`HostOps`. Without it, the reconciler steps samples on the main thread.
+
+**Retire** must be idempotent. CA completion can fire on replace/remove/hide,
+sometimes early with `finished=false`, and a generation token plus a
+commit-time scavenger drop stale callbacks so `finalize` runs once. Hosts
+(`AppKitMotion`, `UIKitMotion`, Holt's `AppleMotionBridge`) wrap `finalize`
+the same way.
+
+`UiMotionCommon` lowers `AnimTransition` → `@MotionCurve.Curve` and builds
+`Change` lists (`build_frame_changes` defaults `bounds_mode=Residual`;
+`UiMotionDom` passes `FromPresentation` and a 0.5 pt epsilon). iOS
+`UIKitMotion` sets `centered_anchor=true` so position endpoints are rect
+centres.
+
+## Core Animation measured rules (Spikes 1–3)
+
+Measured against Core Animation (TelegramMessenger research motion-00…06;
+reproduced by `apple/spike/MotionSpike`). Spike invariants also live in
+`AGENTS.md`. These rules constrain `CABackend` and scene lowering.
+
+### Spike 1 — overdamped springs
+
+- CA **clamps** damping ratio ζ > 1 to critical. `allowsOverdamping = true`
+  is unusable for our springs (wrong duration / overshoot).
+- Emit `CASpringAnimation` only when **ζ ≤ 1**, **no `play_in`**, and
+  **zero initial velocity**. Otherwise fit the closed form to a
+  `CAKeyframeAnimation`.
+- The `soft` preset is **critical** (ω₀ ≈ 18.26) **plus `play_in`**, so it
+  always takes the keyframe path.
+
+### Spike 2 — interrupt / residual
+
+- Additive animations **sum**. A new Residual change adds another additive
+  on top of in-flight ones; fold when the live count would exceed 2.
+- `set_frame` / resize / `layoutSubtreeIfNeeded` **do not** clear explicit
+  animations. Model updates must not rely on layout to cancel motion.
+- Flipped parent + `anchorPoint (0, 0)` → layer `position` = view frame
+  origin. Residuals stay in that view space.
+
+### Spike 3 — completion
+
+- The completion block fires on **replace**, **remove**, and **hide**.
+- It **hangs** only if an ancestor's `speed` is 0 (paused time tree).
+- It may arrive **early** with `finished = false`. Retire is therefore
+  idempotent: a generation token ignores stale completions, and a
+  commit-time scavenger finalizes nodes whose animations are already gone.
+
+## MotionView (`MotionWidget`, hosted in ui-native via `UiMotion*`)
+
+A ui-native custom view that plays a scene. Default playback is **native**:
+`MotionHost::step` runs `Native::react` + `Stage::apply`, then `Stage::seek(t)`
+each tick so rate, pause and seek stay on the controller clock. The per-frame
+sampler (`Stage::show` only, `native = None`) is used when Reduce Motion is
+on, after a clock rollback remount, and for channels `@MotionLower` cannot
+own. Sampled channels still get `Stage::show(ctl.frame())` every busy tick
+even in native mode.
+
+```moonbit
+let ctl = @MotionWidget.Controller::new(scene)
 ctl.on_state_change((layer, from, to) => ...)  // a machine layer changed state
 ctl.on_complete(() => ...)                     // the timeline reached its end
 ctl.send(sw.on.set(true))                      // typed action, or set_bool(name, v),
 ctl.fire("pop")                                // set_number, set_choice, toggle, fire
 ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
 
-// in a view
-@motionview.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
-  props=@widget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
+// in a view (UiMotionAppKit)
+@UiMotionAppKit.motion_view(ctl, bools=[("switch.on", m.enabled)], fires=[("pop", m.saves)],
+  props=@MotionWidget.Props::new(fit=Cover, alignment=TopLeft, loop_=Once, rate=1.5),
   radius=10.0, width=56.0, height=34.0)
 ```
 
-- **Props** (`@widget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
+- **Props** (`@MotionWidget.Props`): `fit` (`Contain`, `Cover`, `Fill`, `Natural` = none),
   `alignment` (nine positions), `autoplay`, `loop_`, `paused`, `rate`,
   `essential`, `rest_at`. Props and bindings are ui-native custom props, which
   carry only strings, numbers and flags, so the view names its controller by id
@@ -707,10 +801,18 @@ ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
   the aspect, `Fill` stretches, `Natural` keeps the size; free space is split
   by the alignment). The view clips to its bounds (and `radius`). Without
   `width`/`height` the view is the scene's size.
-- **Clock**: scene seconds, advanced by the 60 Hz `MotionHost` tick times `rate`
-  while the controller runs (not paused by app code or prop, visible, rate > 0).
-  Inputs are events stamped with the clock. `seek(t)` rewinds the clock and drops
-  input events after `t`. A scene at rest is not redrawn.
+- **Clock**: scene seconds, advanced by `NSView::on_display_frame` (preferred
+  range 60–120 Hz, idle-suspended) times `rate` while the controller runs
+  (not paused, visible, rate > 0). `preview` / `verify` / `bench` still use
+  `NSTimer` at 60 Hz; that is the tools, not `MotionHost`. Inputs are events
+  stamped with the clock. `seek(t)` rewinds the clock and drops input events
+  after `t`. A scene at rest is not redrawn; the display link suspends.
+- **Rate / loop vs native tracks**: `Controller::advance(dt)` applies `rate`
+  to the scene clock; `Stage::seek(t)` then points CA at that time, so native
+  tracks follow pause, rate and forward seek. Native tracks do not themselves
+  implement `rate ≠ 1` or the loop override. `loop_` rewrites autoplay tracks
+  in `effective_scene` (see below). A backward seek (`t < prev_t`) **remounts**
+  the stage (in-flight CA animations are dropped and rebuilt).
 - **Autoplay**: with `autoplay: false` the autoplay timeline waits at its first
   pose until `play`/`restart` (the machine runs regardless). `restart` plays the
   timeline from now.
@@ -719,7 +821,9 @@ ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
   one pass. Implemented by prepending one repeat level to every autoplay track
   (`effective_scene`), so frames keep the same layout. Approximation: a property
   animated by several tracks picks its track by raw clock time, so under
-  `Forever` it stays on the last track after the first pass.
+  `Forever` it stays on the last track after the first pass. Because the
+  rewritten scene is a different `effective_scene`, the host remounts native
+  tracks when the override changes.
 - **Completion**: `on_complete` fires once when a timeline that ends (`Once`, or
   authored without forever loops) reaches its end; `restart` re-arms it.
   `on_state_change(layer, from, to)` fires when a layer's active state changes.
@@ -727,44 +831,51 @@ ctl.seek(1.5); ctl.pause(); ctl.play(); ctl.restart()
   hidden ancestor, an empty size, or its window is minimised or occluded
   (`NSWindow.occlusionState`), and resumes where it stopped.
   `MotionHost::override_visibility` is for windows never ordered in.
-- **Reduce Motion** (`NSWorkspace.accessibilityDisplayShouldReduceMotion`, polled
-  each tick; `override_reduce_motion` for tests), unless the view is
-  `essential`:
-  1. the autoplay timeline shows its rest pose from the moment it starts: its
+- **Reduce Motion** (`NSWorkspace.accessibilityDisplayShouldReduceMotion`;
+  `override_reduce_motion` for tests), unless the view is `essential`:
+  1. `MotionHost` mounts a sampler-only `Stage` (`native = None`) and does not
+     attach CA tracks;
+  2. the autoplay timeline shows its rest pose from the moment it starts: its
      end, or `rest_at` (a pose that reads well, such as the drawn checkmark, when
      the end is a fade-out); loops that repeat forever are skipped (one pass);
-  2. an input shows its result at once: after each action the clock jumps by the
+  3. an input shows its result at once: after each action the clock jumps by the
      scene's settle time (longest transition blend, number smoothing, one-shot),
      so springs, blends and trigger one-shots are over;
-  3. `on_complete` fires at the jump for a timeline that has an end;
-  4. essential motion (a progress spinner) plays as authored.
-  A change of the setting while views are live applies at the next tick.
+  4. `on_complete` fires at the jump for a timeline that has an end;
+  5. essential motion (a progress spinner) plays as authored.
+  A change of the setting while views are live remounts the stage on the next tick.
 
-### Hosting in ui-native (v0.7.1)
+### Hosted in ui-native via UiMotion*
 
 ui-native already has the escape hatch: `@UiNative.custom_view(name, props~)`
 builds `NativeKind::Custom(name)`, and `AppKitSurface::define_view` registers a
-`CustomViewSpec` (`create`, `set_prop`, `measure_leaf`, `destroy`). No fork is
-needed. The AppKit backend gives a custom node a flipped `NSView`
+`CustomViewSpec` (`create`, `set_prop`, `measure_leaf`, `set_frame`, `on_event`,
+`destroy`). Attach inside `mount_window(..., setup=fn(s) { ... })` **before**
+the tree mounts. The AppKit backend gives a custom node a flipped `NSView`
 (`surface.view_of(id)`); `MotionHost` adds the `Stage` container to its layer
-and places it with `placement` from the view's bounds each tick (inside a flipped
+and places it with `placement` from `set_frame` / view bounds (inside a flipped
 backing layer the container's own flip is turned off, or it would be mirrored).
-Rough edges, with proposed upstream changes:
 
-1. `AppKitSurface` has no `register_view` (UIKit has), so a spec's `create` calls
-   `host_ops().create_node(Custom(name))` itself. Propose `register_view` on AppKit.
-2. `mount_window` creates the surface and mounts before the app can call
-   `define_view`. We mount with `AppKitSurface::new` + `mount_root` and relayout on
-   resize ourselves. Propose a `setup : (AppKitSurface) -> Unit` hook on `mount_window`.
-3. `CustomViewSpec` has no frame callback, so bounds are read each tick. Propose
-   `set_frame : (Node, x, y, w, h) -> Unit` on the spec.
-4. Custom nodes get no pointer events: scene listeners (Click on the switch) are
-   not wired; the app drives inputs from its own state.
+`CustomViewSpec.on_event` delivers `PointerDown` / `PointerMove` / `PointerUp`
+/ `Hover` to `MotionHost`, which dirties the view so the next tick can hit-test
+scene listeners. Apps may still bind inputs from their own state.
 
-`dev.mbtx ui-snapshot --snapshot out.png [--toggle] [--save] [--at T] [--reduce-motion]`
-mounts the settings demo on a window that is never ordered in and renders its
-content view (`capture_window_png`). The host is stepped by hand, so the output
-is deterministic and nothing is shown or activated.
+The settings / motion demo lives in ui-native (`examples/motion_demo`), not
+in this repository. Commands in this repo:
+
+```
+moon run dev.mbtx check
+moon run dev.mbtx bench [--visible]
+moon run dev.mbtx run [example]
+moon run dev.mbtx verify
+moon run dev.mbtx film [example...]
+moon run dev.mbtx preview [example]
+moon run dev.mbtx fetch-vendor
+moon run dev.mbtx shaders
+```
+
+`fetch-vendor` pins ui-native under `vendor/mbt-ui-native`; it does not copy
+host packages into this tree.
 
 ## Designer gallery (`examples`)
 
@@ -817,3 +928,27 @@ Patterns worth knowing:
 - A gradient ring is a gradient rect masked by the arc path (there are no
   gradient strokes). These were written when gradients, springs, replicators and
   machine states were all sampled; they now lower natively and `verify` covers them.
+
+## Roadmap / open design
+
+Conventions measured or sketched (TelegramMessenger / Loom) that this tree
+does **not** implement yet:
+
+- **`since` (absolute start).** Author a clip against an absolute scene time
+  rather than relative delay from the previous clip.
+- **`restart` (seq replay).** Replay a sequence from its first clip without
+  rebuilding the scene (distinct from `Controller::restart`, which rewinds
+  autoplay).
+- **Pause infinite loops when the window is not key.** `MotionHost` already
+  stops the controller clock when the window is occluded or miniaturised;
+  CSS-style infinite loops on Face B (Holt) pause via layer `speed = 0`, but
+  ui-native `CABackend` does not yet pause looping UI motion solely because
+  the window is not key.
+- **≤ 1 `CATransaction` per frame.** `MotionHost::step` already wraps the tick
+  in one transaction; Face B hosts should keep the same (no nested commits
+  per node).
+- **Shared-element (pill first).** `MotionOps` mentions matched-geometry
+  transitions; the first shippable shared-element is a tab/pill morph, not a
+  general hero.
+- **iOS scene host.** `UiMotionUIKit` drives Face B (`centered_anchor=true`).
+  There is no iOS `MotionHost` for Face A scenes, and no iOS host tests.

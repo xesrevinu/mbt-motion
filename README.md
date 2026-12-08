@@ -24,17 +24,24 @@ let scene = s.build()
 
 ```mermaid
 flowchart LR
-    A["your scene code<br/>@motion · @svg"] --> C["@core<br/>pure evaluator"]
+    A["your scene code<br/>@motion · @MotionSvg"] --> C["@MotionCore<br/>pure evaluator"]
     E["click / input change"] --> C
-    C -- "once per event" --> L["@lower<br/>Core Animation keyframes"]
+    C -- "once per event" --> L["@MotionLower<br/>Core Animation keyframes"]
     L --> CA["Core Animation<br/>render server (Metal)"]
     C -. "verify: compare within 0.01 pt" .- CA
 ```
 
 1. **Describe a scene in code:** shapes, bezier paths, text, gradients, masks, replicators, imported SVG and shader nodes. Animate them with tweens, springs, loops and staggers, and add a state machine with typed inputs and pointer listeners.
-2. **Evaluate it with a pure core.** `@core` computes every property at any time for any sequence of events, including interrupted springs that keep their velocity. It runs on the native and js targets.
-3. **Play it natively.** When a click or input change arrives, `@lower` turns the result into Core Animation keyframes and hands them to the system. Apple's render server then plays them with Metal, off your main thread.
+2. **Evaluate it with a pure core.** `@MotionCore` computes every property at any time for any sequence of events, including interrupted springs that keep their velocity. It runs on the native and js targets.
+3. **Play it natively.** When a click or input change arrives, `@MotionLower` turns the result into Core Animation keyframes and hands them to the system. Apple's render server then plays them with Metal, off your main thread.
 4. **Check it.** `verify` reads what Core Animation actually renders and compares it to the core.
+
+### Two faces
+
+mbt-motion is two complementary surfaces, not one player with a fallback:
+
+- **Face A — scene player.** Authored `@motion` scenes evaluate in `@MotionCore`, lower through `@MotionLower` to Core Animation keyframes, and play on the render server. The ui-native host is `UiMotionAppKit.MotionHost` (`vendor/mbt-ui-native`): `Native::react` + `Stage::apply`, then `seek(t)` each display-link tick.
+- **Face B — UI motion.** Layout FLIP, visual transitions, and enter/exit on ordinary ui-native nodes. `@MotionUi` emits `Change` lists (`Mode::{FromPresentation, Residual}`) that a `Backend` applies: `CABackend` (macOS/iOS), `WaapiBackend` (Web), `SamplerBackend` (fallback). The host hook is optional `MotionOps` on the ui-native surface (`AppKitMotion` / `UIKitMotion` / `DomMotion` / `SamplerMotion`).
 
 Rive and Lottie compute every frame in your app's process. mbt-motion computes once per event, and the OS does the rest.
 
@@ -57,7 +64,7 @@ The default run is headless: Core Animation's own renderer, on a background thre
 - **SVG import:** each SVG `id` becomes a typed handle you can animate, e.g. `art.node("leaf-1").scale.to(1, from=0)`.
 - **Text:** measured with CoreText; animated labels like "42%" switch on native keyframes.
 - **Shader nodes:** WGSL fragment shaders, translated to Metal at build time with naga. Their uniforms are ordinary animatable properties. Built-in effects: `noise_glow`, `frost`, `ripple`, `gradient_mesh`, `film_grain`.
-- **Embedding:** `MotionView` for [opraying/ui-native](https://github.com/opraying/mbt-ui-native) apps, with play, seek, inputs, callbacks, fit modes and Reduce Motion support.
+- **Embedding:** `MotionWidget.Controller` plus `motion_view` / `MotionHost` in [opraying/ui-native](https://github.com/opraying/mbt-ui-native) (`UiMotionAppKit`) for scene playback; optional `MotionOps` (`CABackend` / `WaapiBackend` / `SamplerBackend`) for UI node transitions. Play, seek, inputs, callbacks, fit modes and Reduce Motion.
 - **Tooling:** a preview window with a scrubber, generated input controls and hot reload; deterministic WebP/MP4 recordings via [mbt-film](https://github.com/saiashirwad/mbt-film), posted on every PR.
 
 ## Gallery
@@ -94,24 +101,32 @@ Headless commands (`verify`, `bench`, `film`, `--snapshot`) never show a window 
 
 | Path | What |
 |---|---|
-| `core/` | Pure model and evaluator: values, paths, springs, timelines, state machine, `Player`, hit testing |
-| `motion/` | Authoring API (`@motion`) and built-in shader effects |
-| `svg/` | SVG import |
-| `lower/` | Scene and events → Core Animation keyframes |
-| `examples/` | All 15 examples, with scripted interactions and tests |
-| `widget/` | `MotionView` controller, fit and Reduce Motion policy |
-| `macos/ca/` | Core Animation stage, Metal shader nodes, CoreText |
-| `macos/{demo,preview,film,bench}/` | Tools |
-| `macos/{motionview,uidemo}/` | ui-native integration and demo |
+| `MotionCore/` | Pure model and evaluator: values, paths, springs, timelines, state machine, `Player`, hit testing |
+| `MotionCurve/` | Unified `Curve` plus named presets (`soft`, cubic eases, springs) |
+| `Motion/` | Authoring API (`@motion`) and built-in shader effects |
+| `MotionSvg/` | SVG import |
+| `MotionLower/` | Scene and events → Core Animation keyframes |
+| `MotionUi/` | UI node transitions: `Change` / `Mode` / `Backend` |
+| `MotionWidget/` | Playback controller (`Controller`, fit, loop override, Reduce Motion policy) — not only `MotionView` |
+| `MotionCa/` | Core Animation stage, `CABackend`, Metal shader nodes, CoreText |
+| `MotionWaapi/` | Web Animations API backend |
+| `examples/` | Showcase and lab scenes, with scripted interactions and tests |
+| `apple/cmd/MotionVerify`, `apple/cmd/MotionPreview` | Headless verify and authoring preview |
+| `apple/bench/` | Main-thread stall benchmark |
+| `apple/spike/MotionSpike` | CA measurement spikes (see [DESIGN.md](DESIGN.md#core-animation-measured-rules-spikes-1-3)) |
+| `tools/film/MotionFilm` | Deterministic WebP/MP4 recording |
 
-[DESIGN.md](DESIGN.md) documents the model, the lowering contract and every design decision.
+Ui-native host bridges (`UiMotionAppKit`, `UiMotionUIKit`, `UiMotionDom`, `UiMotionSampler`, `UiMotionCommon`) live under `vendor/mbt-ui-native` after `fetch-vendor`, not in this tree.
+
+[DESIGN.md](DESIGN.md) documents the model, the lowering contract and every design decision. [BUILD.md](BUILD.md) points at the spike harness.
 
 ## Status
 
-macOS only for now. iOS can reuse the same `CALayer` and Metal code with a UIKit host. Other platforms would need a new renderer; scenes, the core and `.wgsl` shaders are already portable.
+Scene playback is native on macOS. UI motion also runs on Web (`WaapiBackend`) and via `SamplerBackend` elsewhere. iOS has `CABackend` with `centered_anchor` plus `UiMotionUIKit` only — no scene `MotionHost` and no iOS host tests yet. Other platforms would need a new scene renderer; scenes, the core and `.wgsl` shaders are already portable.
 
 Known limits:
 - Shader nodes are drawn by the app each frame, so their pixels pause during a main-thread stall; their layer motion keeps playing.
 - A few rare cases still use the per-frame sampler (nested replicators, dash-count changes, gradient kind switches); no example hits them.
+- `preview`, `verify`, and `bench` still tick with `NSTimer` at 60 Hz. `MotionHost` (ui-native) uses `NSView::on_display_frame` at 60–120 Hz.
 
 Built on [opraying](https://github.com/opraying)'s MoonBit packages (`objc2`, `ui-native`).
